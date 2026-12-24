@@ -9,7 +9,7 @@ let firmware='模拟',cfg,mod,busy=false,ready=!real,cancel=false,seq=0;
 const historyRows=[];
 const say=text=>$('state').textContent=text;
 function controls(){
- for(const id of ['module','mode','value','connect','csv','sync','transport','release','elf']) $(id).disabled=busy||pending;
+ for(const id of ['module','mode','value','connect','csv','sync','transport','release','elf','rpm']) $(id).disabled=busy||pending;
  $('csv').disabled=busy||!historyRows.length;
  $('run').disabled=busy||pending||!ready;
  $('stop').disabled=!busy;
@@ -27,7 +27,7 @@ function range(){
  if(bounds){const [min,max]=bounds;Object.assign($('value'),{min,max,value:min});$('limit').textContent=`${min} – ${max}`}
 }
 function choose(){
- mod=available()[$('module').selectedIndex];const list=Object.keys(mod.modes);
+ mod=available()[$('module').selectedIndex];const list=Object.keys(mod.modes);$('rpmField').hidden=!mod.trial;$('rpm').value=10;if(!real)ready=true;
  $('mode').replaceChildren(...(list.length?list:['只读']).map(x=>new Option(x,x)));
  $('run').textContent=real?'实车启动一次':list.length?'开始模拟':'模拟采集';range();controls();
 }
@@ -55,36 +55,73 @@ function graph(data){
 }
 graph({});
 function show(data,ratio){graph(data);ids.forEach((id,i)=>$(id).textContent=data[wheels[i]+' mm']??'—');$('bar').value=Math.min(1,ratio);say(data.状态+' · '+(data['耗时 ms']??0)+' ms')}
+function compareRows(){
+ const groups=new Map();
+ for(const r of historyRows){
+  if(!r['目标 RPM'])continue;
+  const key=`${r.来源} · ${r.目标} · ${r['目标 RPM']} RPM`;
+  if(!groups.has(key))groups.set(key,[]);
+  if(r.状态!=='完成'||r['目标 RPM']!==r['锁存 RPM']||!['','否'].includes((r['卡线（是/否）']||'').trim())||r.异常说明?.includes('卡线'))continue;
+  const a=['实测距离 mm','车头右偏 mm','车尾右偏 mm'].map(k=>r[k]?.trim());
+  if(a.some(x=>!x||!Number.isFinite(Number(x))))continue;
+  const [x,h,t]=a.map(Number),mid=(h+t)/2;
+  if(x>=0)groups.get(key).push([mid,Math.abs(mid),h-t,r.模式==='距离 mm'?x-r.目标值:null]);
+ }
+ $('comparison').hidden=!groups.size;
+ $('stats').textContent=[...groups].sort().map(([k,g])=>{
+  const means=[0,1,2,3].map(i=>g[0]?.[i]==null?'—':(g.reduce((a,b)=>a+b[i],0)/g.length).toFixed(2));
+  return `${k} · 有效 ${g.length} 趟 · ${means.join(' / ')}`;
+ }).join('\n');
+}
 function record(row,fields){
+ for(const field of fields)row[field]??='';
  historyRows.push(row);$('count').textContent=historyRows.length+' 次 · 完成 '+historyRows.filter(x=>x.状态.includes('完成')).length+' 次';const tr=$('rows').insertRow(0);
- for(const key of ['时间','来源','模块','目标','状态'])tr.insertCell().textContent=row[key];
+ for(const key of ['时间','来源','模块','目标'])tr.insertCell().textContent=row[key];
+ tr.insertCell().textContent=row['目标 RPM']?`${row['目标 RPM']} / ${row['锁存 RPM']}`:'—';tr.insertCell().textContent=row.状态;
  const btn=document.createElement('button');btn.textContent='补录';tr.insertCell().append(btn);
  const cells=fields.map(()=>tr.insertCell());
- if(fields.length===1){cells[0].colSpan=4}
+ if(fields.length===1)cells[0].colSpan=4;
+ if(fields.length<5)tr.insertCell().textContent='—';compareRows();
  const render=()=>cells.forEach((cell,i)=>cell.textContent=row[fields[i]]||'—');render();
  const wheelText=wheels.map(w=>row[w+' mm']??'—').join(' / ');
  tr.insertCell().textContent=wheelText;
  btn.onclick=()=>{if(busy)return;const form=$('manual');form.hidden=false;form.replaceChildren(`记录 ${row.时间} · ${row.目标} · 轮程 ${wheelText} mm`,document.createElement('br'));
  for(const name of fields){const label=document.createElement('label'),input=document.createElement('input');label.textContent=name;input.name=name;input.value=row[name]??'';label.append(input);form.append(label)}
- const save=document.createElement('button');save.textContent='保存补录';form.append(save);form.onsubmit=e=>{e.preventDefault();Object.assign(row,Object.fromEntries(new FormData(form)));render();form.hidden=true;btn.textContent='修改'};};
+ const save=document.createElement('button');save.textContent='保存补录';form.append(save);form.onsubmit=e=>{e.preventDefault();Object.assign(row,Object.fromEntries(new FormData(form)));render();compareRows();form.hidden=true;btn.textContent='修改'};};
 }
 async function run(){
  if(busy||pending||!ready)return;const mode=$('mode').value,value=Number($('value').value);
  if(mod.modes[mode]&&!$('value').reportValidity())return;
+ const rpm=Number($('rpm').value),v=80*Math.PI*rpm/60000;
+ if(mod.trial&&(real||!$('rpm').reportValidity()||!Number.isInteger(rpm)||mode==='时长 ms'&&v*value>600)){
+  say('仅模拟，轮速 10～20 整数 RPM，预计行程不得超过 600 mm');return;
+ }
  if(real&&!confirm(`确认四轮悬空、可立即断电，执行一次 ${value} ${mode}？`))return;
  busy=true;cancel=false;controls();$('manual').hidden=true;let data={状态:'准备中'};show(data,0);
- const duration=mode==='距离 mm'?value*24:value;
+ const duration=mode==='距离 mm'?(mod.trial?value/v:value*24):value;
+ const limit=mode==='距离 mm'?Math.ceil(1.25*duration)+500:duration+200;
  try{
  if(real){const result=await request('start',{mode,value,seq});seq=result.seq}
- const begin=performance.now();let sent=false;
+ const begin=performance.now();let sent=false,last=begin;
  while(true){
  if(real){const r=await request(cancel&&!sent?'stop':'poll',{seq});sent=cancel&&r.stopping;data=r.data;show(data,(data['耗时 ms']||0)/duration);if(r.done){if(data.状态!=='完成')ready=false;break}}
+ else if(mod.trial){
+  const now=performance.now(),ms=Math.floor(now-begin),mm=Math.min(600,v*Math.min(ms,duration));
+  const fault=cancel?'已中止':ms>=limit||now-last>=450?'超时':wheels.some(w=>data[w+' mm']<0||data[w+' mm']>mm+v*200)?'轮程异常':'';
+  last=now;
+  const done=!!fault||ms>=duration;
+  data={状态:fault||(done?'完成':'模拟中'),'耗时 ms':ms,零速位图:done?15:0,失能位图:done?15:0};
+  for(const w of wheels)data[w+' mm']=+mm.toFixed(3);
+  show(data,ms/duration);
+  if(fault){ready=false;say(fault+' · 模拟锁定，请重新选择模块')}
+  if(done)break;
+ }
  else if(!mod.modes[mode]){data={状态:'示例采集完成',示例数值:42};show(data,1);break}
  else{const ms=Math.min(Math.round(performance.now()-begin),duration);data={状态:cancel?'已中止':ms===duration?'完成':'模拟中','耗时 ms':ms};for(const w of wheels)data[w+' mm']=+(ms/24).toFixed(3);show(data,ms/duration);if(cancel||ms===duration)break}
  await new Promise(resolve=>setTimeout(resolve,60));
  }
  }catch(e){ready=false;data.状态='状态未知，请立即检查停车并按需断电：'+e.message;say(data.状态)}
- finally{record({时间:new Date().toLocaleString(),来源:$('source').textContent,模块:mod.name,目标:mod.modes[mode]?`${value} ${mode}`:'只读',版本:cfg.version,固件系列:cfg.series,固件标识:firmware,...data},mod.manual);busy=false;controls()}
+ finally{record({时间:new Date().toLocaleString(),来源:$('source').textContent,模块:mod.name,目标:mod.modes[mode]?`${value} ${mode}`:'只读',版本:cfg.version,固件系列:cfg.series,固件标识:firmware,...(mod.trial?{模式:mode,目标值:value,'目标 RPM':rpm,'锁存 RPM':rpm,'实测 RPM':'',固件系列:'v1 草案',固件标识:'模拟 ABI 2 / 0x07'}:{}),...data},mod.manual);busy=false;controls()}
 }
 $('sync').onclick=async()=>{
  if(!real||(!direct&&!paired)||busy||pending||document.hidden)return;

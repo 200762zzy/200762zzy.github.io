@@ -2,3 +2,5 @@
 canvas{display:block;width:100%;margin-top:12px}#legend{display:flex;justify-content:center;gap:18px;font-size:13px}#legend span{border-left:9px solid;padding-left:6px}.night{background:#101c26;color:#e0edf5}.night main section:not(.intro),.night select,.night input,.night button:not(#run,#connect){background:#192d3b;color:#e0edf5;border-color:#365363}.night #diagram{background:#122430}.night :is(small,footer,p,#ver,#limit),.night #diagram div:not(.body):before{color:#abc2d0}.night :is(header,td,th){border-color:#365363}.night #stop{color:#ffacac!important}#theme{padding:5px 10px;font-size:13px}
 
 #rows td:nth-child(n+7){font-variant-numeric:tabular-nums;color:#08776b;font-weight:600}.night #rows td:nth-child(n+7){color:#70ebca}#rows td:nth-child(10){white-space:pre-wrap;min-width:120px;max-width:250px;overflow-wrap:anywhere}#manual{max-width:none}#manual label{display:inline-block;margin:10px 12px 10px 0}#manual input{width:170px}#usb a,.night a{color:inherit}
+
+[hidden]{display:none!important}#comparison{margin-top:20px}#stats{line-height:1.9}#rows td:nth-child(11){white-space:pre-wrap;max-width:250px;overflow-wrap:anywhere}

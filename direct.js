@@ -83,6 +83,7 @@ class UsbPanel{
   await this.state(true);return {status:'烧录并读回一致，请重新连接'};
  }
  async request(action,args,cfg,file){
+  if(cfg.series!=='v0.x'||'rpm' in args||('module' in args&&args.module!=='四轮直行'))throw Error('仅允许 v0 固定速度');
   try{
    if(action==='connect'||action==='sync'){
     if(args.module!=='四轮直行'||action==='sync'&&!Object.hasOwn(cfg.modules[0].modes,args.mode))throw Error('模式不支持');

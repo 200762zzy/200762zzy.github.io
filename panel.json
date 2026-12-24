@@ -1,5 +1,5 @@
 {
-  "version": "0.5.0-rc1",
+  "version": "0.6.0-rc1",
   "series": "v0.x",
   "archive": "panel-fw-v0",
   "elfHash": "bf6abb69148beb627d69adc01a24eadb90325a8edca821aad9b4570edef69f9c",
@@ -23,6 +23,7 @@
         "车尾右偏 mm",
         "异常说明"
       ],
+      "trial": false,
       "hardware": true
     },
     {
@@ -31,6 +32,29 @@
       "manual": [
         "备注"
       ],
+      "trial": false,
+      "hardware": false
+    },
+    {
+      "name": "轮速对比 v1（模拟）",
+      "modes": {
+        "距离 mm": [
+          20,
+          600
+        ],
+        "时长 ms": [
+          500,
+          14000
+        ]
+      },
+      "manual": [
+        "实测距离 mm",
+        "车头右偏 mm",
+        "车尾右偏 mm",
+        "异常说明",
+        "卡线（是/否）"
+      ],
+      "trial": true,
       "hardware": false
     }
   ]
