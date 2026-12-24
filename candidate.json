@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0-rc1",
+  "series": "v1.x",
+  "archive": "panel-fw-v1-rc1",
+  "commit": "63552e6a087c4b0e6e9cc9d85e60750f1e51af50",
+  "elfHash": "84d264b6046fc661cde50d0455e6583d2dd59773a8afd3067eda0b65fe62fa6c",
+  "flashHash": "eeac82208d45a95d7f33efb71eab179653f5636313b5dd348bc74f62000eea63",
+  "abi": 2,
+  "capabilities": 7,
+  "words": 24,
+  "readOnly": true
+}
