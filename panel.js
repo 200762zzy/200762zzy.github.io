@@ -1,29 +1,34 @@
 'use strict';
 const $=id=>document.getElementById(id), wheels=['左前','右前','左后','右后'], ids=['lf','rf','lr','rr'];
 const pair=new URLSearchParams(location.hash.slice(1)), port=pair.get('port'), token=pair.get('key');
-const real=!!(port && /^\d{4,5}$/.test(port) && /^[a-f0-9]{64}$/.test(token));
+const paired=!!(port && /^\d{4,5}$/.test(port) && /^[a-f0-9]{64}$/.test(token));
 if(location.hash)history.replaceState(null,'',location.pathname);
+let real=paired,pending=false;
 let firmware='模拟',cfg,mod,busy=false,ready=!real,cancel=false,seq=0;
 const historyRows=[];
 const say=text=>$('state').textContent=text;
 function controls(){
- for(const id of ['module','mode','value','connect','csv']) $(id).disabled=busy;
+ for(const id of ['module','mode','value','connect','csv','sync','transport']) $(id).disabled=busy||pending;
  $('csv').disabled=busy||!historyRows.length;
- $('run').disabled=busy||!ready;
+ $('run').disabled=busy||pending||!ready;
  $('stop').disabled=!busy;
- $('connect').hidden=!real||ready;
+ $('help').hidden=!real||paired;
+ $('connect').hidden=!real||ready||!paired;
+ $('sync').hidden=!real||!paired||!mod.hardware;
+ $('sync').textContent='同步烧录 · '+cfg.archive;
+ if(real&&!paired)$('run').disabled=true;
 }
 function range(){
  const bounds=mod.modes[$('mode').value]; $('param').hidden=!bounds;
  if(bounds){const [min,max]=bounds;Object.assign($('value'),{min,max,value:min});$('limit').textContent=`${min} – ${max}`}
 }
 function choose(){
- mod=cfg.modules[$('module').selectedIndex];const list=Object.keys(mod.modes);
+ mod=available()[$('module').selectedIndex];const list=Object.keys(mod.modes);
  $('mode').replaceChildren(...(list.length?list:['只读']).map(x=>new Option(x,x)));
  $('run').textContent=real?'实车启动一次':list.length?'开始模拟':'模拟采集';range();controls();
 }
 async function request(action,args={}){
- const res=await fetch(`http://127.0.0.1:${port}/panel`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,version:cfg.version,...args}),signal:AbortSignal.timeout(action==='connect'?12000:1500)});
+ const res=await fetch(`http://127.0.0.1:${port}/panel`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,version:cfg.version,...args}),signal:AbortSignal.timeout(action==='sync'?300000:action==='connect'?30000:1500)});
  const data=await res.json();if(!res.ok)throw Error(data.error||'本机服务拒绝连接');return data;
 }
 const colors=['#128d85','#dd8434','#6486ed','#c85cab'];
@@ -54,7 +59,7 @@ function record(row,fields){
  const save=document.createElement('button');save.textContent='保存补录';form.append(save);form.onsubmit=e=>{e.preventDefault();Object.assign(row,Object.fromEntries(new FormData(form)));form.hidden=true;btn.textContent='已补录'};};
 }
 async function run(){
- if(busy||!ready)return;const mode=$('mode').value,value=Number($('value').value);
+ if(busy||pending||!ready)return;const mode=$('mode').value,value=Number($('value').value);
  if(mod.modes[mode]&&!$('value').reportValidity())return;
  if(real&&!confirm(`确认四轮悬空、可立即断电，执行一次 ${value} ${mode}？`))return;
  busy=true;cancel=false;controls();$('manual').hidden=true;let data={状态:'准备中'};show(data,0);
@@ -71,9 +76,28 @@ async function run(){
  }catch(e){ready=false;data.状态='状态未知，请立即检查停车并按需断电：'+e.message;say(data.状态)}
  finally{record({时间:new Date().toLocaleString(),来源:$('source').textContent,模块:mod.name,目标:mod.modes[mode]?`${value} ${mode}`:'只读',版本:cfg.version,固件系列:cfg.series,固件标识:firmware,...data},mod.manual);busy=false;controls()}
 }
-$('connect').onclick=async()=>{if(busy)return;$('connect').disabled=true;say('正在校验设备和固件…');try{const r=await request('connect',{module:mod.name});seq=r.seq;firmware=r.build;ready=true;say('已连接 · 固件 '+r.build+' · 等待单次操作')}catch(e){say('连接失败：'+e.message+'。检查本机面板及浏览器本地网络权限。')}controls()};
+$('sync').onclick=async()=>{
+ if(!real||!paired||busy||pending||document.hidden)return;
+ pending=true;ready=false;controls();say('请检查本机确认框，操作完成前请勿断电');
+ try{const r=await request('sync',{module:mod.name,mode:$('mode').value});say(r.status)}
+ catch(e){say('同步未确认完成，请检查本机面板版本和设备，勿重复操作 · '+e.message)}
+ finally{pending=false;controls()}
+};
+$('connect').onclick=async()=>{if(busy||pending||!paired||!real)return;pending=true;controls();say('正在校验设备和固件…');try{const r=await request('connect',{module:mod.name});seq=r.seq;firmware=r.build;ready=true;say('已连接 · 固件 '+r.build+' · 等待单次操作')}catch(e){say('连接失败：'+e.message+'。检查本机面板及浏览器本地网络权限。')}pending=false;controls()};
 $('run').onclick=run;$('stop').onclick=()=>{cancel=true};document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel=true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)cancel=true});
 $('csv').onclick=()=>{const keys=[...new Set(historyRows.flatMap(Object.keys))];const cell=x=>{let s=String(x??'');if(typeof x==='string'&&/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const csv=[keys,...historyRows.map(r=>keys.map(k=>r[k]))].map(r=>r.map(cell).join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='H7-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-fetch('panel.json',{cache:'no-store'}).then(r=>r.json()).then(c=>{cfg=c;$('ver').textContent='v'+c.version+' · 固件 '+c.series;ids.forEach((id,i)=>$(id).dataset.name=wheels[i]);if(real){$('source').textContent='实车 · 本机 DAP';$('source').className='real';c.modules=c.modules.filter(m=>m.hardware)}
- $('module').replaceChildren(...c.modules.map(m=>new Option(m.name,m.name)));$('module').onchange=choose;$('mode').onchange=range;choose();say(real?'请先连接，保持四轮悬空':'模拟模式 · 不会控制实车')}).catch(()=>say('配置读取失败，请刷新页面'));
+function available(){return cfg.modules.filter(m=>!real||m.hardware)}
+function switchSource(){
+ real=$('transport').selectedIndex===1;ready=!real;firmware='模拟';
+ $('source').textContent=real?(paired?'无线 DAP · 已配对':'无线 DAP · 待配对'):'离线模拟';
+ $('source').className=real?'real':'';
+ $('module').replaceChildren(...available().map(m=>new Option(m.name,m.name)));
+ choose();show({状态:'准备中'},0);say(real?(paired?'请连接或同步烧录，保持四轮悬空':'请按说明配对本机面板'):'模拟模式 · 不会控制实车');
+}
+fetch('panel.json',{cache:'no-store'}).then(r=>r.json()).then(c=>{
+ cfg=c;$('ver').textContent='v'+c.version+' · 固件 '+c.series;
+ ids.forEach((id,i)=>$(id).dataset.name=wheels[i]);
+ $('transport').selectedIndex=paired?1:0;$('transport').onchange=switchSource;
+ $('module').onchange=choose;$('mode').onchange=range;switchSource();
+}).catch(()=>say('配置读取失败，请刷新页面'));
