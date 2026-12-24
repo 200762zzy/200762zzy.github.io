@@ -1,7 +1,9 @@
 {
-  "version": "0.4.0-rc1",
+  "version": "0.5.0-rc1",
   "series": "v0.x",
   "archive": "panel-fw-v0",
+  "elfHash": "bf6abb69148beb627d69adc01a24eadb90325a8edca821aad9b4570edef69f9c",
+  "build": "3e7919dae5aa",
   "modules": [
     {
       "name": "四轮直行",
