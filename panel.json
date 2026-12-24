@@ -1,0 +1,33 @@
+{
+  "version": "0.3.0-rc1",
+  "modules": [
+    {
+      "name": "四轮直行",
+      "modes": {
+        "距离 mm": [
+          20,
+          600
+        ],
+        "时长 ms": [
+          500,
+          14000
+        ]
+      },
+      "manual": [
+        "实测距离 mm",
+        "车头右偏 mm",
+        "车尾右偏 mm",
+        "异常说明"
+      ],
+      "hardware": true
+    },
+    {
+      "name": "只读示例",
+      "modes": {},
+      "manual": [
+        "备注"
+      ],
+      "hardware": false
+    }
+  ]
+}
