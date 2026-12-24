@@ -26,9 +26,27 @@ async function request(action,args={}){
  const res=await fetch(`http://127.0.0.1:${port}/panel`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,version:cfg.version,...args}),signal:AbortSignal.timeout(action==='connect'?12000:1500)});
  const data=await res.json();if(!res.ok)throw Error(data.error||'本机服务拒绝连接');return data;
 }
-function show(data,ratio){ids.forEach((id,i)=>$(id).textContent=data[wheels[i]+' mm']??'—');$('bar').value=Math.min(1,ratio);say(data.状态+' · '+(data['耗时 ms']??0)+' ms')}
+const colors=['#128d85','#dd8434','#6486ed','#c85cab'];
+let samples=[];
+$('theme').onclick=()=>{document.body.classList.toggle('night');localStorage.setItem('h7-theme',document.body.className)};
+if(localStorage.getItem('h7-theme')==='night')document.body.classList.add('night');
+wheels.forEach((name,i)=>{const item=document.createElement('span');item.textContent=name;item.style.borderColor=colors[i];$('legend').append(item)});
+function graph(data){
+ const ctx=$('plot').getContext('2d');ctx.clearRect(0,0,960,184);
+ if(data.状态==='准备中'){samples=[];$('spread').textContent='轮差 —'}
+ const values=wheels.map(w=>data[w+' mm']);
+ if(values.every(Number.isFinite)){
+   samples.push([data['耗时 ms'],...values]);$('spread').textContent='轮差 '+(Math.max(...values)-Math.min(...values)).toFixed(2)+' mm';
+ }
+ const top=Math.max(10,...samples.flatMap(row=>row.slice(1))),end=Math.max(1000,samples.at(-1)?.[0]||0);
+ ctx.font='14px system-ui';ctx.fillStyle='#8195a2';ctx.strokeStyle='#8295a340';ctx.lineWidth=1;
+ for(let i=0;i<=4;i++){const y=150-33*i;ctx.fillText((top*i/4).toFixed(1),0,y+5);ctx.beginPath();ctx.moveTo(56,y);ctx.lineTo(934,y);ctx.stroke();ctx.fillText((end*i/4000).toFixed(1)+'s',48+218*i,177)}
+ colors.forEach((color,i)=>{ctx.strokeStyle=color;ctx.lineWidth=3;ctx.setLineDash([7,21]);ctx.lineDashOffset=i*7;ctx.beginPath();samples.forEach(row=>ctx.lineTo(56+878*row[0]/end,150-132*row[i+1]/top));ctx.stroke()});ctx.setLineDash([]);
+}
+graph({});
+function show(data,ratio){graph(data);ids.forEach((id,i)=>$(id).textContent=data[wheels[i]+' mm']??'—');$('bar').value=Math.min(1,ratio);say(data.状态+' · '+(data['耗时 ms']??0)+' ms')}
 function record(row,fields){
- historyRows.push(row);const tr=$('rows').insertRow(0);
+ historyRows.push(row);$('count').textContent=historyRows.length+' 次 · 完成 '+historyRows.filter(x=>x.状态.includes('完成')).length+' 次';const tr=$('rows').insertRow(0);
  for(const key of ['时间','来源','模块','目标','状态'])tr.insertCell().textContent=row[key];
  const btn=document.createElement('button');btn.textContent='补录';tr.insertCell().append(btn);
  btn.onclick=()=>{if(busy)return;const form=$('manual');form.hidden=false;form.replaceChildren('记录：'+row.时间);
