@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id), wheels=['左前','右前','左后','右
 const pair=new URLSearchParams(location.hash.slice(1)), port=pair.get('port'), token=pair.get('key');
 const real=!!(port && /^\d{4,5}$/.test(port) && /^[a-f0-9]{64}$/.test(token));
 if(location.hash)history.replaceState(null,'',location.pathname);
-let cfg,mod,busy=false,ready=!real,cancel=false,seq=0;
+let firmware='模拟',cfg,mod,busy=false,ready=!real,cancel=false,seq=0;
 const historyRows=[];
 const say=text=>$('state').textContent=text;
 function controls(){
@@ -69,11 +69,11 @@ async function run(){
  await new Promise(resolve=>setTimeout(resolve,60));
  }
  }catch(e){ready=false;data.状态='状态未知，请立即检查停车并按需断电：'+e.message;say(data.状态)}
- finally{record({时间:new Date().toLocaleString(),来源:$('source').textContent,模块:mod.name,目标:mod.modes[mode]?`${value} ${mode}`:'只读',版本:cfg.version,...data},mod.manual);busy=false;controls()}
+ finally{record({时间:new Date().toLocaleString(),来源:$('source').textContent,模块:mod.name,目标:mod.modes[mode]?`${value} ${mode}`:'只读',版本:cfg.version,固件系列:cfg.series,固件标识:firmware,...data},mod.manual);busy=false;controls()}
 }
-$('connect').onclick=async()=>{if(busy)return;$('connect').disabled=true;say('正在校验设备和固件…');try{const r=await request('connect',{module:mod.name});seq=r.seq;ready=true;say('已连接 · 固件 '+r.build+' · 等待单次操作')}catch(e){say('连接失败：'+e.message+'。检查本机面板及浏览器本地网络权限。')}controls()};
+$('connect').onclick=async()=>{if(busy)return;$('connect').disabled=true;say('正在校验设备和固件…');try{const r=await request('connect',{module:mod.name});seq=r.seq;firmware=r.build;ready=true;say('已连接 · 固件 '+r.build+' · 等待单次操作')}catch(e){say('连接失败：'+e.message+'。检查本机面板及浏览器本地网络权限。')}controls()};
 $('run').onclick=run;$('stop').onclick=()=>{cancel=true};document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel=true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)cancel=true});
 $('csv').onclick=()=>{const keys=[...new Set(historyRows.flatMap(Object.keys))];const cell=x=>{let s=String(x??'');if(typeof x==='string'&&/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const csv=[keys,...historyRows.map(r=>keys.map(k=>r[k]))].map(r=>r.map(cell).join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='H7-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-fetch('panel.json',{cache:'no-store'}).then(r=>r.json()).then(c=>{cfg=c;$('ver').textContent='v'+c.version;ids.forEach((id,i)=>$(id).dataset.name=wheels[i]);if(real){$('source').textContent='实车 · 本机 DAP';$('source').className='real';c.modules=c.modules.filter(m=>m.hardware)}
+fetch('panel.json',{cache:'no-store'}).then(r=>r.json()).then(c=>{cfg=c;$('ver').textContent='v'+c.version+' · 固件 '+c.series;ids.forEach((id,i)=>$(id).dataset.name=wheels[i]);if(real){$('source').textContent='实车 · 本机 DAP';$('source').className='real';c.modules=c.modules.filter(m=>m.hardware)}
  $('module').replaceChildren(...c.modules.map(m=>new Option(m.name,m.name)));$('module').onchange=choose;$('mode').onchange=range;choose();say(real?'请先连接，保持四轮悬空':'模拟模式 · 不会控制实车')}).catch(()=>say('配置读取失败，请刷新页面'));

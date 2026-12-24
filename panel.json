@@ -1,5 +1,6 @@
 {
-  "version": "0.3.0-rc1",
+  "version": "0.3.1-rc1",
+  "series": "v0.x",
   "modules": [
     {
       "name": "四轮直行",
